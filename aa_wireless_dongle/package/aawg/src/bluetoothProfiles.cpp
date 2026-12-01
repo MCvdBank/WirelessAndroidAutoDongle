@@ -165,6 +165,12 @@ void AAWirelessProfile::NewConnection(DBus::Path path, std::shared_ptr<DBus::Fil
     Logger::instance()->info("AA Wireless NewConnection\n");
     Logger::instance()->info("Path: %s, fd: %d\n", path.c_str(), fd->descriptor());
 
+    // The launch sequence sends the wifi credentials, only do that for devices paired in pairing mode.
+    if (!BluetoothHandler::instance().isDeviceBonded(path)) {
+        Logger::instance()->info("Device is not paired, ignoring connection\n");
+        return;
+    }
+
     AAWirelessLauncher(fd->descriptor()).launch();
     Logger::instance()->info("Bluetooth launch sequence completed\n");
 }

@@ -18,6 +18,11 @@ public:
     void powerOn();
     void powerOff();
 
+    /**
+     * Whether the device has a bond (a stored pairing) with this adapter. Returns false on any error.
+     */
+    bool isDeviceBonded(const std::string& devicePath);
+
     std::optional<std::thread> connectWithRetry();
     void stopConnectWithRetry();
 

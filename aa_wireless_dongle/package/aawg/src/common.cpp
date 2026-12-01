@@ -66,6 +66,10 @@ WifiInfo Config::getWifiInfo() {
     };
 }
 
+bool Config::isPairingModeEnabled() {
+    return getenv("AAWG_PAIRING_MODE", 0) == 1;
+}
+
 ConnectionStrategy Config::getConnectionStrategy() {
     if (!connectionStrategy.has_value()) {
         const int32_t connectionStrategyEnv = getenv("AAWG_CONNECTION_STRATEGY", 1);

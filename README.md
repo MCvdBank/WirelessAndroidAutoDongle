@@ -34,6 +34,7 @@ You may want to update the country code and other settings that works best for y
     - On **Raspberry Pi Zero W** and **Raspberry Pi Zero 2 W**: Use the second micro-usb port marked "USB" and not "PWR".
     - On **Raspberry Pi 3 A+**: Use the only USB-A port with an USB-A to USB-A cable.
     - On **Raspberry Pi 4**, use the USB-C port used for normally powering the board.
+- Set `AAWG_PAIRING_MODE=1` in the configuration before powering the board, and back to `0` after pairing. See [Configurations](#Configurations).
 - Open Bluetooth settings and pair the new device called `AndroidAuto-Dongle-*` or `WirelessAADongle-*` on your phone.
 - After this phone should automatically connect via Wifi and the dongle will connect to the headunit via USB and start Android Auto on the car screen.
 
@@ -64,10 +65,10 @@ Make sure that "Wireless Android Auto" is enabled in your phone's Andriod Auto s
 ### Getting logs
 Once you've already tried multiple times and it still does not work, you can ssh into the device and try to get some logs.
 
-- Set a static password by setting the `AAWG_WIFI_PASSWORD` config, and enable SSH by setting the `AAWG_ENABLE_SSH` config. See [the instructions to update the configurations](#Configurations).
+- Set a static password by setting the `AAWG_WIFI_PASSWORD` config, and enable SSH by setting `AAWG_ENABLE_SSH=1` and your public key in `AAWG_SSH_AUTHORIZED_KEY`. See [the instructions to update the configurations](#Configurations).
 - Connect the device to the headunit, let it boot and try to connect once. The logs are not persisted across reboots, so you need to get the logs in the same instance soon after you observe the issue.
 - Connect to the device using wifi (SSID: AAWirelessDongle, Password: \<as set in the first step>).
-- SSH into the device (username: root, password: password, see relevant defconfigs e.g. [raspberrypi0w_defconfig](aa_wireless_dongle/configs/raspberrypi0w_defconfig)).
+- SSH into the device as `root` at `10.0.0.1` using your key. Password login is disabled.
 - Once you're in, try to have a look at `/var/log/messages` file, it should have most relevant logs to start with. You can also copy the file and attach to issues you create if any.
 
 ## Contribute

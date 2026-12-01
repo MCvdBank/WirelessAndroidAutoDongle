@@ -1,0 +1,12 @@
+#!/bin/sh
+
+if [ -z "$AAWG_CONF_SOURCED" ]; then
+    echo "Source /etc/aawgd.conf"
+    source /etc/aawgd.conf
+fi
+
+# Allow already paired devices to pair again, only in pairing mode
+if [ "$AAWG_PAIRING_MODE" = "1" ]; then
+    sed 's/^JustWorksRepairing = .*/JustWorksRepairing = always/' /etc/bluetooth/main.conf > /var/run/bluetooth-main.conf
+    BLUETOOTHD_ARGS="-n -f /var/run/bluetooth-main.conf"
+fi
