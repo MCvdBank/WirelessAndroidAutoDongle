@@ -24,19 +24,24 @@ In theory, this can be extended to more hardware in future with these basic requ
 - Should be able to operate on power provided by the car.
 
 ## Install and run
-[Download a pre-built sd card image](https://github.com/nisargjhaveri/WirelessAndroidAutoDongle/releases) for your board. You can also [build one yourself](BUILDING.md). Install the image on the SD card using your favorite tool.
+[Build an sd card image](BUILDING.md) for your board, then install it on the SD card using your favorite tool, for example Raspberry Pi Imager ("Use custom") or balenaEtcher. On Windows, [BUILDING.md](BUILDING.md#build-on-windows-with-wsl) has the steps to build in WSL.
+
+The [pre-built images from the original project](https://github.com/nisargjhaveri/WirelessAndroidAutoDongle/releases) do not include the [security changes](#Security) in this repository.
 
 You may want to update the country code and other settings that works best for you. See [Configurations](#Configurations)
 
 ### First-time connection
+- Put the SD card in your computer, open the `WirelessAA` drive and set `AAWG_PAIRING_MODE=1` in `aawgd.conf`. See [Configurations](#Configurations).
 - Connect the phone to headunit via USB cable, make sure Android Auto starts. Disconnect phone.
 - Connect the board to the car. Make sure to use a data cable, with the USB OTG enabled port on the board.
     - On **Raspberry Pi Zero W** and **Raspberry Pi Zero 2 W**: Use the second micro-usb port marked "USB" and not "PWR".
     - On **Raspberry Pi 3 A+**: Use the only USB-A port with an USB-A to USB-A cable.
     - On **Raspberry Pi 4**, use the USB-C port used for normally powering the board.
-- Set `AAWG_PAIRING_MODE=1` in the configuration before powering the board, and back to `0` after pairing. See [Configurations](#Configurations).
 - Open Bluetooth settings and pair the new device called `AndroidAuto-Dongle-*` or `WirelessAADongle-*` on your phone.
 - After this phone should automatically connect via Wifi and the dongle will connect to the headunit via USB and start Android Auto on the car screen.
+- Once it works, set `AAWG_PAIRING_MODE=0` again. Paired phones keep connecting, but nobody else can pair with the dongle.
+
+To pair another phone later, set `AAWG_PAIRING_MODE=1` again for the time it takes to pair.
 
 ### Subsequent connections
 From the next time, it should automatically connect to the phone and start Android Auto.
@@ -48,6 +53,14 @@ Make sure your Bluetooth and Wifi are enabled on the phone.
 Once the image is installed on the SD card, you can see the SD card as `WirelessAA` drive.
 
 Edit the `aawgd.conf` file inside the `WirelessAA` drive using a text editor to update the configurations. The file contains the possible configuration options with their explanations.
+
+## Security
+Compared with the original project, this repository makes these changes:
+- **Pairing:** new phones can only pair while `AAWG_PAIRING_MODE=1`. Otherwise the dongle is not pairable, ignores connections from phones that are not paired, and only sends the Wifi details to paired phones.
+- **SSH:** off by default. When enabled, it only accepts the public key set in `AAWG_SSH_AUTHORIZED_KEY`. Password login is disabled and root has no password.
+- **USB:** the head unit only sees an empty, read-only folder over MTP instead of the dongle's file system.
+- **Console:** there is no login prompt on the HDMI output.
+- **Bluetooth:** another device can't silently take over a paired phone's place by re-pairing with the same address.
 
 
 ## Troubleshoot
@@ -65,7 +78,8 @@ Make sure that "Wireless Android Auto" is enabled in your phone's Andriod Auto s
 ### Getting logs
 Once you've already tried multiple times and it still does not work, you can ssh into the device and try to get some logs.
 
-- Set a static password by setting the `AAWG_WIFI_PASSWORD` config, and enable SSH by setting `AAWG_ENABLE_SSH=1` and your public key in `AAWG_SSH_AUTHORIZED_KEY`. See [the instructions to update the configurations](#Configurations).
+- If you don't have an SSH key yet, create one on your computer with `ssh-keygen -t ed25519`. The public key is in the `.pub` file it creates (`~/.ssh/id_ed25519.pub`, or `C:\Users\<you>\.ssh\id_ed25519.pub` on Windows).
+- Set a static password by setting the `AAWG_WIFI_PASSWORD` config, and enable SSH by setting `AAWG_ENABLE_SSH=1` and the contents of your public key file in `AAWG_SSH_AUTHORIZED_KEY`. See [the instructions to update the configurations](#Configurations). Remove these settings again when you're done.
 - Connect the device to the headunit, let it boot and try to connect once. The logs are not persisted across reboots, so you need to get the logs in the same instance soon after you observe the issue.
 - Connect to the device using wifi (SSID: AAWirelessDongle, Password: \<as set in the first step>).
 - SSH into the device as `root` at `10.0.0.1` using your key. Password login is disabled.
