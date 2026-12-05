@@ -24,6 +24,9 @@ image persist.ext4 {
 image logs.vfat {
 	vfat {
 		label = "AAWG-LOGS"
+		file README.txt {
+			image = "logs-readme.txt"
+		}
 	}
 	size = 32M
 }
