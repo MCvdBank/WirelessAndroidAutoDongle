@@ -1,4 +1,6 @@
 #include <dirent.h>
+#include <errno.h>
+#include <stdio.h>
 #include <string.h>
 #include <future>
 
@@ -52,9 +54,21 @@ UsbManager::UsbManager() {
 void UsbManager::writeGadgetFile(std::string gadgetName, std::string relativeFilePath, const char* content) {
     std::string gadgetFilePath = "/sys/kernel/config/usb_gadget/" + gadgetName + "/" + relativeFilePath;
     FILE* gadgetFile = fopen(gadgetFilePath.c_str(), "w");
-    fputs(content, gadgetFile);
-    fputc('\n', gadgetFile);
-    fclose(gadgetFile);
+    if (!gadgetFile) {
+        Logger::instance()->info("USB Manager: Failed to open %s: %s\n", gadgetFilePath.c_str(), strerror(errno));
+        return;
+    }
+
+    // configfs reports errors (for example a busy UDC) when the data is flushed, so check every step.
+    if (fputs(content, gadgetFile) == EOF || fputc('\n', gadgetFile) == EOF) {
+        Logger::instance()->info("USB Manager: Failed to write %s: %s\n", gadgetFilePath.c_str(), strerror(errno));
+        fclose(gadgetFile);
+        return;
+    }
+
+    if (fclose(gadgetFile) == EOF) {
+        Logger::instance()->info("USB Manager: Failed to write %s: %s\n", gadgetFilePath.c_str(), strerror(errno));
+    }
 }
 
 void UsbManager::enableGadget(std::string gadgetName) {
