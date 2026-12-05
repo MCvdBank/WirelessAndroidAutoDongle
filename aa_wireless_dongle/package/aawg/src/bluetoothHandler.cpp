@@ -67,20 +67,30 @@ DBus::ManagedObjects BluetoothHandler::getBluezObjects() {
     return getManagedObjects();
 }
 
-void BluetoothHandler::initAdapter() {
-    DBus::ManagedObjects objects = getBluezObjects();
-
-    std::string adapter_path;
-    for (auto const& [path, interfaces]: objects) {
-        for (auto const& [interface, properties]: interfaces) {
-            if (interface == INTERFACE_BLUEZ_ADAPTER) {
-                adapter_path = path;
-                Logger::instance()->info("Using bluetooth adapter at path: %s\n", path.c_str());
-                break;
-            }
+std::string BluetoothHandler::findAdapterPath() {
+    for (auto const& [path, interfaces]: getBluezObjects()) {
+        if (interfaces.count(INTERFACE_BLUEZ_ADAPTER)) {
+            return path;
         }
-        if (!adapter_path.empty()) {
-            break;
+    }
+
+    return "";
+}
+
+void BluetoothHandler::initAdapter() {
+    // aawgd can start before bluetoothd is on D-Bus or before the adapter is attached (the Pi's UART
+    // adapter takes a few seconds after boot). Wait for it instead of failing or running without Bluetooth.
+    constexpr int maxAttempts = 15;
+    std::string adapter_path;
+    for (int attempt = 1; attempt <= maxAttempts && adapter_path.empty(); attempt++) {
+        try {
+            adapter_path = findAdapterPath();
+        } catch (DBus::Error& e) {
+            Logger::instance()->info("BlueZ is not available yet: %s\n", e.what());
+        }
+
+        if (adapter_path.empty() && attempt < maxAttempts) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
         }
     }
 
@@ -88,6 +98,7 @@ void BluetoothHandler::initAdapter() {
         Logger::instance()->info("Did not find any bluetooth adapters\n");
     }
     else {
+        Logger::instance()->info("Using bluetooth adapter at path: %s\n", adapter_path.c_str());
         m_adapter = BluezAdapterProxy::create(m_connection, adapter_path);
         m_adapter->alias->set_value(m_adapterAlias);
         Logger::instance()->info("Bluetooth adapter alias: %s\n", m_adapterAlias.c_str());
@@ -248,16 +259,14 @@ void BluetoothHandler::connectDevice() {
     }
 }
 
-void BluetoothHandler::retryConnectLoop() {
+void BluetoothHandler::retryConnectLoop(std::future<void> connectWithRetryFuture) {
     bool should_exit = false;
-    std::future<void> connectWithRetryFuture = connectWithRetryPromise->get_future();
 
     while (!should_exit) {
         connectDevice();
 
         if (connectWithRetryFuture.wait_for(std::chrono::seconds(20)) == std::future_status::ready) {
             should_exit = true;
-            connectWithRetryPromise = nullptr;
         }
     }
 
@@ -306,13 +315,21 @@ std::optional<std::thread> BluetoothHandler::connectWithRetry() {
         return std::nullopt;
     }
 
+    std::lock_guard<std::mutex> lock(m_connectWithRetryMutex);
     connectWithRetryPromise = std::make_shared<std::promise<void>>();
-    return std::thread(&BluetoothHandler::retryConnectLoop, this);
+    return std::thread(&BluetoothHandler::retryConnectLoop, this, connectWithRetryPromise->get_future());
 }
 
 void BluetoothHandler::stopConnectWithRetry() {
-    if (connectWithRetryPromise) {
-        connectWithRetryPromise->set_value();
+    // Called from the proxy thread and the main thread. Take the promise out under the lock so it is only set once.
+    std::shared_ptr<std::promise<void>> promise;
+    {
+        std::lock_guard<std::mutex> lock(m_connectWithRetryMutex);
+        promise = std::move(connectWithRetryPromise);
+    }
+
+    if (promise) {
+        promise->set_value();
     }
 }
 
