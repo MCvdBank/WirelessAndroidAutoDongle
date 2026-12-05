@@ -6,7 +6,7 @@
 #
 # It builds the commit checked out in the Windows clone (uncommitted changes
 # are not included) in a separate Linux clone, and copies the image to the
-# images/ folder of the Windows clone.
+# images/ folder of the Windows clone as aawg-<board>-sdcard.img.
 #
 # Boards: rpi0w, rpi02w, rpi3a, rpi4, rpi5 (default rpi02w).
 # Set AAWG_BUILD_DIR to change where the Linux clone is kept.
@@ -95,5 +95,5 @@ if ! build 2>&1 | tee "$OUT/build.log"; then
 fi
 
 mkdir -p "$SRC/images"
-cp "$OUT/images/sdcard.img" "$SRC/images/sdcard-$BOARD.img"
-echo; echo "BUILD OK in $(( ($(date +%s) - START) / 60 )) min: images/sdcard-$BOARD.img"
+cp "$OUT/images/sdcard.img" "$SRC/images/aawg-$BOARD-sdcard.img"
+echo; echo "BUILD OK in $(( ($(date +%s) - START) / 60 )) min: images/aawg-$BOARD-sdcard.img"

@@ -68,7 +68,7 @@ In PowerShell, from the root of the Windows clone:
 wsl -d Ubuntu-24.04 -u root -- bash scripts/wsl-build.sh rpi02w
 ```
 
-Use `rpi0w`, `rpi02w`, `rpi3a`, `rpi4` or `rpi5` for your board. When the build is successful, the image is in the `images\` folder of the Windows clone, for example `images\sdcard-rpi02w.img`. Write it to the SD card with Raspberry Pi Imager ("Use custom") or balenaEtcher, and follow the [README](README.md#install-and-run).
+Use `rpi0w`, `rpi02w`, `rpi3a`, `rpi4` or `rpi5` for your board. When the build is successful, the image is in the `images\` folder of the Windows clone, for example `images\aawg-rpi02w-sdcard.img`. Write it to the SD card with Raspberry Pi Imager ("Use custom") or balenaEtcher, and follow the [README](README.md#install-and-run).
 
 The script:
 - Installs the missing build dependencies.
