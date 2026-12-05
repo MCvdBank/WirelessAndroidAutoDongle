@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <future>
+#include <thread>
 
 #include "common.h"
 #include "uevent.h"
@@ -80,6 +81,15 @@ void UsbManager::disableGadget(std::string gadgetName) {
 }
 
 void UsbManager::switchToAccessoryGadget() {
+    // Like a phone, stay connected for a moment before switching. Disconnecting straight away can make
+    // the head unit report a USB access error, and too many of those make some head units stop
+    // responding to USB until they are restarted.
+    const auto switchDelay = Config::instance()->getUsbSwitchDelay();
+    if (switchDelay.count() > 0) {
+        Logger::instance()->info("USB Manager: Waiting %lld ms before switching to accessory gadget\n", static_cast<long long>(switchDelay.count()));
+        std::this_thread::sleep_for(switchDelay);
+    }
+
     disableGadget(defaultGadgetName);
     std::this_thread::sleep_for(std::chrono::milliseconds(100)); // 0.1 second, keep the gadget disabled for a short time to let the host recognize the change
     enableGadget(accessoryGadgetName);
