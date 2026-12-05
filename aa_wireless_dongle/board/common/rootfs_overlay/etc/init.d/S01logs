@@ -26,14 +26,12 @@ case "$1" in
 		echo "Mounting log partition at $LOG_DIR"
 		# Repair the file system if the power was cut while writing
 		fsck.fat -a -w "$LOG_DEVICE" > /dev/null 2>&1
-		if ! mount -t vfat -o rw,noatime,flush "$LOG_DEVICE" "$LOG_DIR"; then
+		# sync: write every log line and the file size to the card straight away. Otherwise the size
+		# can lag behind, and fsck.fat cuts the file back to it after a power cut.
+		if ! mount -t vfat -o rw,noatime,sync "$LOG_DEVICE" "$LOG_DIR"; then
 			echo "Mounting the log partition failed, logs are not kept"
 			exit 0
 		fi
-
-		# Write logs to the card within about 2 seconds, so little is lost when the power is cut
-		echo 200 > /proc/sys/vm/dirty_expire_centisecs
-		echo 100 > /proc/sys/vm/dirty_writeback_centisecs
 
 		# There is no real-time clock, so log times restart every boot. Number the boots instead.
 		boot=$(cat "$LOG_DIR/bootcount" 2> /dev/null)
