@@ -75,11 +75,21 @@ The most common issue behind this is either bad USB cable or use of wrong USB po
 Make sure that "Wireless Android Auto" is enabled in your phone's Andriod Auto settings. This option is only available and required on some older phones.
 
 ### Getting logs
-Once you've already tried multiple times and it still does not work, you can ssh into the device and try to get some logs.
+
+#### From the SD card
+The easiest way, and it works for problems that come and go:
+- Set `AAWG_PERSIST_LOGS=1` in `aawgd.conf` on the `WirelessAA` drive (see [Configurations](#Configurations)).
+- Use the dongle as usual until the problem happens, then unplug it.
+- Put the SD card in your computer and open the `AAWG-LOGS` drive. `messages` is the newest log and `messages.0` to `messages.8` are older ones. Each boot starts with a `Boot <number>` line, and lines with `Timing:` show how long each connection step took.
+- On Windows, if the `AAWG-LOGS` drive doesn't show up, give it a drive letter in Disk Management.
+- Set `AAWG_PERSIST_LOGS` back to `0` when you're done.
+
+#### Over SSH
+You can also ssh into the device and look at the logs while it runs.
 
 - If you don't have an SSH key yet, create one on your computer with `ssh-keygen -t ed25519`. The public key is in the `.pub` file it creates (`~/.ssh/id_ed25519.pub`, or `C:\Users\<you>\.ssh\id_ed25519.pub` on Windows).
 - Set a static password by setting the `AAWG_WIFI_PASSWORD` config, and enable SSH by setting `AAWG_ENABLE_SSH=1` and the contents of your public key file in `AAWG_SSH_AUTHORIZED_KEY`. See [the instructions to update the configurations](#Configurations). Remove these settings again when you're done.
-- Connect the device to the headunit, let it boot and try to connect once. The logs are not persisted across reboots, so you need to get the logs in the same instance soon after you observe the issue.
+- Connect the device to the headunit, let it boot and try to connect once. Without `AAWG_PERSIST_LOGS=1` the logs are lost when the dongle is unplugged, so get them soon after you observe the issue.
 - Connect to the device using wifi (SSID: AAWirelessDongle, Password: \<as set in the first step>).
 - SSH into the device as `root` at `10.0.0.1` using your key. Password login is disabled.
 - Once you're in, try to have a look at `/var/log/messages` file, it should have most relevant logs to start with. You can also copy the file and attach to issues you create if any.

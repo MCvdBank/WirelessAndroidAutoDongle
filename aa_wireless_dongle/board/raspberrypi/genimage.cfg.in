@@ -19,6 +19,15 @@ image persist.ext4 {
 	size = 32M
 }
 
+# Logs are written here when AAWG_PERSIST_LOGS=1. FAT, so Windows and macOS can read them,
+# and separate from the boot partition so a power cut while writing can't stop the dongle booting.
+image logs.vfat {
+	vfat {
+		label = "AAWG-LOGS"
+	}
+	size = 32M
+}
+
 
 image sdcard.img {
 	hdimage {
@@ -38,5 +47,10 @@ image sdcard.img {
 	partition persist {
 		partition-type = 0x83
 		image = "persist.ext4"
+	}
+
+	partition logs {
+		partition-type = 0xC
+		image = "logs.vfat"
 	}
 }
