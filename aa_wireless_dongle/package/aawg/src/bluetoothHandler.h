@@ -40,7 +40,8 @@ private:
     void setPower(bool on);
     void setPairable(bool pairable);
     void exportProfiles();
-    void connectDevice();
+    // Returns whether a device was connected
+    bool connectDevice();
 
     void startAdvertising();
     void stopAdvertising();

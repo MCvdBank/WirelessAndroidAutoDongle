@@ -116,6 +116,7 @@ bool UsbManager::enableDefaultAndWaitForAccessory(std::chrono::milliseconds time
 
         // Got an accessory start event
         Logger::instance()->info("USB Manager: Received accessory start request\n");
+        Logger::instance()->timing("Headunit started accessory mode");
         UsbManager::instance().switchToAccessoryGadget();
         accessoryPromise->set_value();
 

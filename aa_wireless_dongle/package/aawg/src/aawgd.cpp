@@ -9,6 +9,7 @@
 
 int main(void) {
     Logger::instance()->info("AA Wireless Dongle\n");
+    Logger::instance()->timing("aawgd started");
 
     // Global init
     std::optional<std::thread> ueventThread =  UeventMonitor::instance().start();

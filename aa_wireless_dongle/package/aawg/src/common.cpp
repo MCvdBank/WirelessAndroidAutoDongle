@@ -3,9 +3,10 @@
 #include <sstream>
 #include <fstream>
 #include <syslog.h>
+#include <time.h>
 
 #include "common.h"
-#include "proto/WifiInfoResponse.pb.h"
+#include "wifiMessages.h"
 
 #pragma region Config
 /*static*/ Config* Config::instance() {
@@ -113,5 +114,13 @@ void Logger::info(const char *format, ...) {
     va_start(args, format);
     vsyslog(LOG_INFO, format, args);
     va_end(args);
+}
+
+void Logger::timing(const char *event) {
+    // Seconds since the kernel started, to measure startup and connection time:
+    // grep Timing /var/log/messages
+    struct timespec now;
+    clock_gettime(CLOCK_BOOTTIME, &now);
+    syslog(LOG_INFO, "Timing: %s at %ld.%02ld s since boot\n", event, (long)now.tv_sec, now.tv_nsec / 10000000);
 }
 #pragma endregion Logger

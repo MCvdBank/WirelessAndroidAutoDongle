@@ -80,17 +80,21 @@ std::string BluetoothHandler::findAdapterPath() {
 void BluetoothHandler::initAdapter() {
     // aawgd can start before bluetoothd is on D-Bus or before the adapter is attached (the Pi's UART
     // adapter takes a few seconds after boot). Wait for it instead of failing or running without Bluetooth.
-    constexpr int maxAttempts = 15;
+    // Poll often, every check is a cheap D-Bus call and the adapter is the first step of every connection.
+    constexpr auto pollInterval = std::chrono::milliseconds(250);
+    constexpr int maxAttempts = 60; // 15 seconds
     std::string adapter_path;
     for (int attempt = 1; attempt <= maxAttempts && adapter_path.empty(); attempt++) {
         try {
             adapter_path = findAdapterPath();
         } catch (DBus::Error& e) {
-            Logger::instance()->info("BlueZ is not available yet: %s\n", e.what());
+            if (attempt == 1) {
+                Logger::instance()->info("BlueZ is not available yet, waiting: %s\n", e.what());
+            }
         }
 
         if (adapter_path.empty() && attempt < maxAttempts) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+            std::this_thread::sleep_for(pollInterval);
         }
     }
 
@@ -99,6 +103,7 @@ void BluetoothHandler::initAdapter() {
     }
     else {
         Logger::instance()->info("Using bluetooth adapter at path: %s\n", adapter_path.c_str());
+        Logger::instance()->timing("Bluetooth adapter found");
         m_adapter = BluezAdapterProxy::create(m_connection, adapter_path);
         m_adapter->alias->set_value(m_adapterAlias);
         Logger::instance()->info("Bluetooth adapter alias: %s\n", m_adapterAlias.c_str());
@@ -206,8 +211,14 @@ void BluetoothHandler::stopAdvertising() {
     Logger::instance()->info("BLE Advertisement stopped\n");
 }
 
-void BluetoothHandler::connectDevice() {
-    DBus::ManagedObjects objects = getBluezObjects();
+bool BluetoothHandler::connectDevice() {
+    DBus::ManagedObjects objects;
+    try {
+        objects = getBluezObjects();
+    } catch (DBus::Error& e) {
+        Logger::instance()->info("Failed to list bluetooth devices: %s\n", e.what());
+        return false;
+    }
 
     std::vector<std::string> device_paths;
     for (auto const& [path, interfaces]: objects) {
@@ -221,8 +232,10 @@ void BluetoothHandler::connectDevice() {
 
     if (!device_paths.size()) {
         Logger::instance()->info("Did not find any paired bluetooth device\n");
-        return;
+        return false;
     }
+
+    bool connected = false;
 
     const bool isDongleMode = (Config::instance()->getConnectionStrategy() == ConnectionStrategy::DONGLE_MODE);
 
@@ -238,14 +251,17 @@ void BluetoothHandler::connectDevice() {
         std::shared_ptr<DBus::PropertyProxy<bool>> deviceConnected = bluezDevice->create_property<bool>(INTERFACE_BLUEZ_DEVICE, "Connected");
 
         try {
-            if (deviceConnected) {
+            // Check the property value, the proxy object itself always exists
+            if (deviceConnected->value()) {
                 Logger::instance()->info("Bluetooth device already connected, disconnecting\n");
                 disconnect();
             }
             connectProfile(isDongleMode ? "" : HSP_AG_UUID);
             Logger::instance()->info("Bluetooth connected to the device\n");
+            Logger::instance()->timing("Bluetooth connected to phone");
+            connected = true;
             if (!isDongleMode) {
-                return;
+                return true;
             }
         } catch (DBus::Error& e) {
             if (!isDongleMode) {
@@ -257,15 +273,19 @@ void BluetoothHandler::connectDevice() {
     if (!isDongleMode) {
         Logger::instance()->info("Failed to connect to any known bluetooth device\n");
     }
+
+    return connected;
 }
 
 void BluetoothHandler::retryConnectLoop(std::future<void> connectWithRetryFuture) {
     bool should_exit = false;
 
     while (!should_exit) {
-        connectDevice();
+        // After a connection, give the phone time to join the Wi-Fi before trying again: a new attempt
+        // disconnects it. After a failure, try again soon, the phone may just not have been reachable yet.
+        const auto retryDelay = connectDevice() ? std::chrono::seconds(20) : std::chrono::seconds(5);
 
-        if (connectWithRetryFuture.wait_for(std::chrono::seconds(20)) == std::future_status::ready) {
+        if (connectWithRetryFuture.wait_for(retryDelay) == std::future_status::ready) {
             should_exit = true;
         }
     }

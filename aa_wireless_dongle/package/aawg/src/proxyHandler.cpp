@@ -188,6 +188,7 @@ void AAWProxy::handleClient(int server_sock) {
     close(server_sock);
 
     Logger::instance()->info("Tcp server accepted connection\n");
+    Logger::instance()->timing("Phone connected over Wifi");
 
     // Phone connected via TCP, we can stop retrying bluetooth connection
     BluetoothHandler::instance().stopConnectWithRetry();
@@ -235,6 +236,7 @@ void AAWProxy::handleClient(int server_sock) {
     }
 
     Logger::instance()->info("Forwarding data between TCP and USB\n");
+    Logger::instance()->timing("Forwarding started");
     std::atomic<bool> should_exit = false;
     m_usb_tcp_thread = std::thread(&AAWProxy::forward, this, ProxyDirection::USB_to_TCP, std::ref(should_exit));
     m_tcp_usb_thread = std::thread(&AAWProxy::forward, this, ProxyDirection::TCP_to_USB, std::ref(should_exit));
