@@ -31,7 +31,6 @@ The [pre-built images from the original project](https://github.com/nisargjhaver
 You may want to update the country code and other settings that works best for you. See [Configurations](#Configurations)
 
 ### First-time connection
-- Put the SD card in your computer, open the `WirelessAA` drive and set `AAWG_PAIRING_MODE=1` in `aawgd.conf`. See [Configurations](#Configurations).
 - Connect the phone to headunit via USB cable, make sure Android Auto starts. Disconnect phone.
 - Connect the board to the car. Make sure to use a data cable, with the USB OTG enabled port on the board.
     - On **Raspberry Pi Zero W** and **Raspberry Pi Zero 2 W**: Use the second micro-usb port marked "USB" and not "PWR".
@@ -39,7 +38,7 @@ You may want to update the country code and other settings that works best for y
     - On **Raspberry Pi 4**, use the USB-C port used for normally powering the board.
 - Open Bluetooth settings and pair the new device called `AndroidAuto-Dongle-*` or `WirelessAADongle-*` on your phone.
 - After this phone should automatically connect via Wifi and the dongle will connect to the headunit via USB and start Android Auto on the car screen.
-- Once it works, set `AAWG_PAIRING_MODE=0` again. Paired phones keep connecting, but nobody else can pair with the dongle.
+- Once it works, put the SD card in your computer, open the `WirelessAA` drive and set `AAWG_PAIRING_MODE=0` in `aawgd.conf` (see [Configurations](#Configurations)). Paired phones keep connecting, but nobody else can pair with the dongle. A new dongle is in pairing mode, so until you do this anyone nearby can pair with it.
 
 To pair another phone later, set `AAWG_PAIRING_MODE=1` again for the time it takes to pair.
 
@@ -56,7 +55,7 @@ Edit the `aawgd.conf` file inside the `WirelessAA` drive using a text editor to 
 
 ## Security
 Compared with the original project, this repository makes these changes:
-- **Pairing:** new phones can only pair while `AAWG_PAIRING_MODE=1`. Otherwise the dongle is not pairable, ignores connections from phones that are not paired, and only sends the Wifi details to paired phones.
+- **Pairing:** new phones can only pair while `AAWG_PAIRING_MODE=1`, which is the default so a new dongle can be set up straight away. Set it to `0` after pairing. Then the dongle is not pairable, ignores connections from phones that are not paired, and only sends the Wifi details to paired phones.
 - **SSH:** off by default. When enabled, it only accepts the public key set in `AAWG_SSH_AUTHORIZED_KEY`. Password login is disabled and root has no password.
 - **USB:** the head unit only sees an empty, read-only folder over MTP instead of the dongle's file system.
 - **Console:** there is no login prompt on the HDMI output.
