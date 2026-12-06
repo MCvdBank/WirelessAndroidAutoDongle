@@ -9,10 +9,7 @@
 #include "common.h"
 #include "bluetoothHandler.h"
 #include "bluetoothProfiles.h"
-
-#include <google/protobuf/message_lite.h>
-#include "proto/WifiStartRequest.pb.h"
-#include "proto/WifiInfoResponse.pb.h"
+#include "wifiMessages.h"
 
 static constexpr const char* INTERFACE_BLUEZ_PROFILE = "org.bluez.Profile1";
 
@@ -49,11 +46,7 @@ public:
         WifiInfo wifiInfo = Config::instance()->getWifiInfo();
 
         Logger::instance()->info("Sending WifiStartRequest (ip: %s, port: %d)\n", wifiInfo.ipAddress.c_str(), wifiInfo.port);
-        WifiStartRequest wifiStartRequest;
-        wifiStartRequest.set_ip_address(wifiInfo.ipAddress);
-        wifiStartRequest.set_port(wifiInfo.port);
-
-        SendMessage(MessageId::WifiStartRequest, &wifiStartRequest);
+        SendMessage(MessageId::WifiStartRequest, encodeWifiStartRequest(wifiInfo.ipAddress, wifiInfo.port));
 
         MessageId messageId = ReadMessage();
 
@@ -63,14 +56,8 @@ public:
         }
 
         Logger::instance()->info("Sending WifiInfoResponse (ssid: %s, bssid: %s)\n", wifiInfo.ssid.c_str(), wifiInfo.bssid.c_str());
-        WifiInfoResponse wifiInfoResponse;
-        wifiInfoResponse.set_ssid(wifiInfo.ssid);
-        wifiInfoResponse.set_key(wifiInfo.key);
-        wifiInfoResponse.set_bssid(wifiInfo.bssid);
-        wifiInfoResponse.set_security_mode(wifiInfo.securityMode);
-        wifiInfoResponse.set_access_point_type(wifiInfo.accessPointType);
-
-        SendMessage(MessageId::WifiInfoResponse, &wifiInfoResponse);
+        SendMessage(MessageId::WifiInfoResponse, encodeWifiInfoResponse(wifiInfo.ssid, wifiInfo.key, wifiInfo.bssid,
+                                                                        wifiInfo.securityMode, wifiInfo.accessPointType));
 
         ReadMessage();
         ReadMessage();
@@ -136,8 +123,8 @@ private:
         return nbyte;
     }
 
-    void SendMessage(MessageId messageId, google::protobuf::MessageLite* message) {
-        uint16_t messageSize = (uint16_t)message->ByteSizeLong();
+    void SendMessage(MessageId messageId, const std::string& payload) {
+        uint16_t messageSize = (uint16_t)payload.size();
         uint16_t length = messageSize + 4;
 
         std::vector<unsigned char> buffer(length);
@@ -149,7 +136,7 @@ private:
         networkShort = htons(static_cast<uint16_t>(messageId));
         memcpy(buffer.data() + 2, &networkShort, sizeof(networkShort));
 
-        message->SerializeToArray(buffer.data() + 4, messageSize);
+        memcpy(buffer.data() + 4, payload.data(), messageSize);
 
         ssize_t wrote = writeFully(buffer.data(), length);
         if (wrote != length) {
@@ -208,6 +195,7 @@ void AAWirelessProfile::NewConnection(DBus::Path path, std::shared_ptr<DBus::Fil
 
     AAWirelessLauncher(fd->descriptor()).launch();
     Logger::instance()->info("Bluetooth launch sequence completed\n");
+    Logger::instance()->timing("Wifi details sent to phone");
 }
 
 void AAWirelessProfile::RequestDisconnection(DBus::Path path) {

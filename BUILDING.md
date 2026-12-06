@@ -79,6 +79,12 @@ The script:
 
 If the build stops (an error, a closed window or a restart), run the same command again. It continues where it stopped.
 
+Buildroot does not pick up changes to the defconfigs or the kernel config in a build that already ran, and does not remove packages that were dropped. After such changes, for example when switching to a branch that changes them, add `clean` to rebuild everything. This keeps the downloaded sources, but takes as long as the first build:
+
+```powershell
+wsl -d Ubuntu-24.04 -u root -- bash scripts/wsl-build.sh rpi02w clean
+```
+
 ### Troubleshooting WSL builds
 Open a root shell in the distro with `wsl -d Ubuntu-24.04 -u root` and go to the output directory with `cd /opt/aawg/WirelessAndroidAutoDongle/buildroot/output/<board>` to run the commands below.
 

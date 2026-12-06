@@ -15,6 +15,14 @@ for i in /etc/init.d/S??* ;do
      # Ignore dangling symlinks (if any).
      [ ! -f "$i" ] && continue
 
+     # Bringing up the Wifi access point takes a second or two, and is only needed once the phone
+     # joins the Wifi, after the Bluetooth exchange. Start it in the background so the rest of
+     # the startup, and the Bluetooth connection to the phone, don't wait for it.
+     if [ "$i" = /etc/init.d/S40network ]; then
+          $i start &
+          continue
+     fi
+
      case "$i" in
         *.sh)
             # Source shell script for speed.

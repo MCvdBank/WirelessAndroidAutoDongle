@@ -15,6 +15,9 @@ private:
     UsbManager(UsbManager const&);
     UsbManager& operator=(UsbManager const&);
 
+    void findUdc();
+    void logUdc();
+    void loadUdc();
     void writeGadgetFile(std::string gadgetName, std::string relativeFilePath, const char* content);
     void enableGadget(std::string name);
     void disableGadget(std::string name);

@@ -1,0 +1,6 @@
+# Read by /etc/init.d/S01syslogd
+# When /etc/init.d/S01logs mounted the log partition (AAWG_PERSIST_LOGS=1), log there instead of
+# to RAM. Keep up to 10 files of 1 MB: messages, messages.0 (older), ... messages.8 (oldest).
+if mountpoint -q /logs; then
+	SYSLOGD_ARGS="-O /logs/messages -s 1024 -b 9"
+fi

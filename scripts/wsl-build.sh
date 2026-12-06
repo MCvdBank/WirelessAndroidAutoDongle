@@ -9,10 +9,17 @@
 # images/ folder of the Windows clone as aawg-<board>-sdcard.img.
 #
 # Boards: rpi0w, rpi02w, rpi3a, rpi4, rpi5 (default rpi02w).
+# Add "clean" after the board to rebuild everything, needed after changes to the
+# defconfigs or the kernel config, which an incremental build does not pick up:
+#   wsl -d Ubuntu-24.04 -u root -- bash scripts/wsl-build.sh rpi02w clean
 # Set AAWG_BUILD_DIR to change where the Linux clone is kept.
 set -eo pipefail
 
 BOARD=${1:-rpi02w}
+CLEAN=${2:-}
+if [ -n "$CLEAN" ] && [ "$CLEAN" != clean ]; then
+  echo "Unknown option '$CLEAN'. Use 'clean' to rebuild everything." >&2; exit 1
+fi
 case "$BOARD" in
   rpi0w)  DEFCONFIG=raspberrypi0w_defconfig ;;
   rpi02w) DEFCONFIG=raspberrypizero2w_defconfig ;;
@@ -74,6 +81,12 @@ fi
 git -C "$WORK" fetch -q --upload-pack="git -c safe.directory='*' upload-pack" "$SRC" HEAD
 git -C "$WORK" checkout -q --force --detach FETCH_HEAD
 git -C "$WORK" submodule update --init --recursive
+
+if [ -n "$CLEAN" ] && [ -d "$OUT" ]; then
+  # Keeps the downloaded sources in buildroot/dl, only the build output is removed
+  step "Removing the previous build output in $OUT"
+  rm -rf "$OUT"
+fi
 
 step "Configuring with $DEFCONFIG"
 make -C "$WORK/buildroot" -s BR2_EXTERNAL="$WORK/aa_wireless_dongle" O="$OUT" "$DEFCONFIG"

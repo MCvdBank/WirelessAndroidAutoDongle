@@ -58,13 +58,20 @@ start() {
 	echo "OK"
 
 	printf "Starting $DAEMON: "
-	if [ ! -f "$FUNCTIONFS_PATH" ]; then
+	if [ ! -d "$FUNCTIONFS_PATH" ]; then
 		mkdir "$FUNCTIONFS_PATH"
 	fi
 	mount -t functionfs mtp "$FUNCTIONFS_PATH"
 	start-stop-daemon -S -b -q -m -p "$PIDFILE" -x "/usr/sbin/$DAEMON"
 	RETVAL=$?
-	sleep 1
+
+	# The default gadget can only be enabled once umtprd has written its USB descriptors,
+	# which creates the endpoint files. Wait for that instead of a fixed second, at most 2 seconds.
+	wait=0
+	while [ ! -e "$FUNCTIONFS_PATH/ep1" ] && [ $wait -lt 20 ]; do
+		sleep 0.1
+		wait=$((wait + 1))
+	done
 	[ $RETVAL = 0 ] && echo "OK" || echo "FAIL"
 }
 

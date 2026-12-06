@@ -13,14 +13,20 @@ disable_overscan=1
 # Add the following line if the board need reduce power drain and increase performance disabling hdmi port
 hdmi_blanking=1
 
-# How much memory in MB to assign to the GPU on Pi models having
-# 256, 512 or 1024 MB total memory
-gpu_mem_256=100
-gpu_mem_512=100
-gpu_mem_1024=100
+# Use the cut-down GPU firmware with the minimum GPU memory. The dongle needs no camera or
+# video decoding, the firmware loads faster (0.8 MB instead of 3 MB) and leaves more RAM for Linux.
+gpu_mem=16
+start_file=start_cd.elf
+fixup_file=fixup_cd.dat
 
 # Enable autoprobing of Bluetooth driver without need of hciattach/btattach
 dtparam=krnbt=on
 
 # Enable dwc2 required for gadget mode
 dtoverlay=dwc2,dr_mode=peripheral
+
+[pi4]
+start_file=start4cd.elf
+fixup_file=fixup4cd.dat
+
+[all]

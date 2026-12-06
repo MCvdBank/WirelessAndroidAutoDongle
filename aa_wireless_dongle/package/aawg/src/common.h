@@ -4,8 +4,7 @@
 #include <cstdint>
 #include <optional>
 
-enum SecurityMode: int;
-enum AccessPointType: int;
+#include "wifiMessages.h"
 
 struct WifiInfo {
     std::string ssid;
@@ -33,6 +32,7 @@ public:
     std::string getUniqueSuffix();
 
     bool isPairingModeEnabled();
+    bool isUsbLoadLate();
 private:
     Config() = default;
 
@@ -49,6 +49,11 @@ public:
     static Logger* instance();
 
     void info(const char *format, ...);
+
+    /**
+     * Log that a startup or connection milestone was reached, with the time since boot.
+     */
+    void timing(const char *event);
 private:
     Logger();
     ~Logger();
