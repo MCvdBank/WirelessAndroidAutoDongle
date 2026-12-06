@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# Keep the logs on the SD card when AAWG_PERSIST_LOGS=1.
+# Runs before syslogd, see /etc/default/syslogd.
+#
+
+LOG_DEVICE="/dev/mmcblk0p4"
+LOG_DIR="/logs"
+
+case "$1" in
+	start)
+		if [ -z "$AAWG_CONF_SOURCED" ]; then
+			echo "Source /etc/aawgd.conf"
+			source /etc/aawgd.conf
+		fi
+
+		if [ "$AAWG_PERSIST_LOGS" != "1" ]; then
+			exit 0
+		fi
+
+		if [ ! -b "$LOG_DEVICE" ]; then
+			echo "No log partition found at $LOG_DEVICE, logs are not kept"
+			exit 0
+		fi
+
+		echo "Mounting log partition at $LOG_DIR"
+		# Repair the file system if the power was cut while writing
+		fsck.fat -a -w "$LOG_DEVICE" > /dev/null 2>&1
+		# sync: write every log line and the file size to the card straight away. Otherwise the size
+		# can lag behind, and fsck.fat cuts the file back to it after a power cut.
+		if ! mount -t vfat -o rw,noatime,sync "$LOG_DEVICE" "$LOG_DIR"; then
+			echo "Mounting the log partition failed, logs are not kept"
+			exit 0
+		fi
+
+		# There is no real-time clock, so log times restart every boot. Number the boots instead.
+		boot=$(cat "$LOG_DIR/bootcount" 2> /dev/null)
+		case "$boot" in
+			''|*[!0-9]*) boot=0 ;;
+		esac
+		boot=$((boot + 1))
+		echo "$boot" > "$LOG_DIR/bootcount"
+		echo "========== Boot $boot ==========" >> "$LOG_DIR/messages"
+		;;
+	*)
+		echo "Usage: $0 {start}"
+		exit 1
+esac
+
+exit 0

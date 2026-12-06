@@ -71,6 +71,11 @@ bool Config::isPairingModeEnabled() {
     return getenv("AAWG_PAIRING_MODE", 0) == 1;
 }
 
+bool Config::isUsbLoadLate() {
+    // On unless set to 0, see AAWG_USB_LOAD_LATE in aawgd.conf
+    return getenv("AAWG_USB_LOAD_LATE", 1) != 0;
+}
+
 ConnectionStrategy Config::getConnectionStrategy() {
     if (!connectionStrategy.has_value()) {
         const int32_t connectionStrategyEnv = getenv("AAWG_CONNECTION_STRATEGY", 1);

@@ -32,6 +32,7 @@ public:
     std::string getUniqueSuffix();
 
     bool isPairingModeEnabled();
+    bool isUsbLoadLate();
 private:
     Config() = default;
 
