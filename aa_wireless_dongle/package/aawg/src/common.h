@@ -34,6 +34,7 @@ public:
 
     bool isPairingModeEnabled();
     std::chrono::milliseconds getUsbSwitchDelay();
+    bool isUsbLoadLate();
 private:
     Config() = default;
 

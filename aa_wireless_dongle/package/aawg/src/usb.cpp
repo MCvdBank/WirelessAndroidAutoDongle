@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <cstdlib>
 #include <future>
 #include <thread>
 
@@ -28,12 +29,22 @@ UsbManager::UsbManager() {
 
     disableGadget();
 
-    DIR* dirSysClassUdc = opendir("/sys/class/udc/");
-    if (dirSysClassUdc == NULL) {
-        Logger::instance()->info("USB Manager: Error opening /sys/class/udc/: %s\n", strerror(errno));
+    if (Config::instance()->isUsbLoadLate()) {
+        // The USB controller driver is loaded just before the first gadget is enabled, see loadUdc
+        Logger::instance()->info("USB Manager: USB controller driver is loaded when first needed\n");
         return;
     }
-    
+
+    findUdc();
+    logUdc();
+}
+
+void UsbManager::findUdc() {
+    DIR* dirSysClassUdc = opendir("/sys/class/udc/");
+    if (dirSysClassUdc == NULL) {
+        return;
+    }
+
     struct dirent* dirEntry = NULL;
     while ((dirEntry = readdir(dirSysClassUdc)) != NULL) {
         if (dirEntry->d_name[0] == '.') {
@@ -44,12 +55,34 @@ UsbManager::UsbManager() {
     }
 
     closedir(dirSysClassUdc);
+}
 
+void UsbManager::logUdc() {
     if (s_udcName.empty()) {
         Logger::instance()->info("USB Manager: Did not find a valid UDC to use\n");
     } else {
         Logger::instance()->info("USB Manager: Found UDC %s\n", s_udcName.c_str());
     }
+}
+
+void UsbManager::loadUdc() {
+    // Loading the driver resets the USB controller. Some head units see that as a device that doesn't
+    // respond, so with AAWG_USB_LOAD_LATE=1 this only happens once USB is actually needed.
+    Logger::instance()->info("USB Manager: Loading USB controller driver\n");
+    if (std::system("/sbin/modprobe dwc2") != 0) {
+        Logger::instance()->info("USB Manager: Failed to load the USB controller driver\n");
+    }
+
+    // Wait up to 3 seconds for the controller to appear
+    for (int attempt = 0; attempt < 60; attempt++) {
+        findUdc();
+        if (!s_udcName.empty()) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+
+    logUdc();
 }
 
 void UsbManager::writeGadgetFile(std::string gadgetName, std::string relativeFilePath, const char* content) {
@@ -73,6 +106,9 @@ void UsbManager::writeGadgetFile(std::string gadgetName, std::string relativeFil
 }
 
 void UsbManager::enableGadget(std::string gadgetName) {
+    if (s_udcName.empty()) {
+        loadUdc();
+    }
     writeGadgetFile(gadgetName, "UDC", s_udcName.c_str());
 }
 
