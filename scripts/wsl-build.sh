@@ -6,7 +6,7 @@
 #
 # It builds the commit checked out in the Windows clone (uncommitted changes
 # are not included) in a separate Linux clone, and copies the image to the
-# images/ folder of the Windows clone.
+# images/ folder of the Windows clone as aawg-<board>-sdcard.img.
 #
 # Boards: rpi0w, rpi02w, rpi3a, rpi4, rpi5 (default rpi02w).
 # Set AAWG_BUILD_DIR to change where the Linux clone is kept.
@@ -61,7 +61,8 @@ fi
 srcgit() { git -c safe.directory='*' -C "$SRC" "$@"; }
 COMMIT=$(srcgit rev-parse HEAD)
 step "Building $(srcgit log -1 --format='%h %s') for $BOARD"
-if [ -n "$(srcgit status --porcelain --untracked-files=no -- . ':!buildroot')" ]; then
+# Ignore line ending differences: Windows git checks files out with CRLF, this git does not know about that.
+if ! srcgit diff HEAD --quiet --ignore-cr-at-eol -- . ':!buildroot'; then
   echo "Note: the Windows clone has uncommitted changes. They are not included in this build."
 fi
 
@@ -79,12 +80,20 @@ make -C "$WORK/buildroot" -s BR2_EXTERNAL="$WORK/aa_wireless_dongle" O="$OUT" "$
 
 step "Building, log in $OUT/build.log"
 START=$(date +%s)
-if ! make -C "$OUT" 2>&1 | tee "$OUT/build.log"; then
+# Buildroot only copies the source of a local package (the aawgd daemon) again on a rebuild,
+# a plain make would keep using the old copy after a code change.
+build() {
+  if ls -d "$OUT"/build/aawg-* > /dev/null 2>&1; then
+    make -C "$OUT" aawg-rebuild || return 1
+  fi
+  make -C "$OUT"
+}
+if ! build 2>&1 | tee "$OUT/build.log"; then
   echo; echo "BUILD FAILED after $(( ($(date +%s) - START) / 60 )) min. See $OUT/build.log." >&2
   echo "Run the same command again to continue where it stopped." >&2
   exit 1
 fi
 
 mkdir -p "$SRC/images"
-cp "$OUT/images/sdcard.img" "$SRC/images/sdcard-$BOARD.img"
-echo; echo "BUILD OK in $(( ($(date +%s) - START) / 60 )) min: images/sdcard-$BOARD.img"
+cp "$OUT/images/sdcard.img" "$SRC/images/aawg-$BOARD-sdcard.img"
+echo; echo "BUILD OK in $(( ($(date +%s) - START) / 60 )) min: images/aawg-$BOARD-sdcard.img"

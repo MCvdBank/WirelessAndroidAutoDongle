@@ -3,6 +3,7 @@
 #include <list>
 #include <map>
 #include <functional>
+#include <mutex>
 
 typedef std::map<std::string, std::string> UeventEnv;
 
@@ -29,4 +30,7 @@ private:
     void monitorLoop(int nl_socket);
 
     std::list<std::function<bool(UeventEnv)>> handlers;
+    // Handlers are added from other threads while the monitor thread runs them.
+    // Handlers are called with this locked, so they must not call addHandler.
+    std::mutex m_handlersMutex;
 };

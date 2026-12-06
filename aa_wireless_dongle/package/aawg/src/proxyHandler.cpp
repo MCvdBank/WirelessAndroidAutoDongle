@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <string.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <sys/poll.h>
 #include <thread>
@@ -35,6 +36,24 @@ ssize_t AAWProxy::readFully(int fd, unsigned char *buffer, size_t nbyte) {
     }
 
     return nbyte;
+}
+
+ssize_t AAWProxy::writeFully(int fd, const unsigned char *buffer, size_t nbyte, std::atomic<bool>& should_exit) {
+    size_t remaining_bytes = nbyte;
+    // Stop when asked to, stopForwarding interrupts a blocked write only once.
+    while (remaining_bytes > 0 && !should_exit) {
+        ssize_t len = write(fd, buffer, remaining_bytes);
+
+        if (len <= 0) {
+            // Error, cannot write more.
+            return len;
+        }
+
+        buffer += len;
+        remaining_bytes -= len;
+    }
+
+    return nbyte - remaining_bytes;
 }
 
 ssize_t AAWProxy::readMessage(int fd, unsigned char *buffer, size_t buffer_len) {
@@ -117,7 +136,7 @@ void AAWProxy::forward(ProxyDirection direction, std::atomic<bool>& should_exit)
         }
 
         // Write
-        ssize_t wlen = write(write_fd, buffer, len);
+        ssize_t wlen = writeFully(write_fd, buffer, len, should_exit);
 
         if (wlen <= 0) {
             // Start logging read/write details if there is an error.
@@ -129,6 +148,11 @@ void AAWProxy::forward(ProxyDirection direction, std::atomic<bool>& should_exit)
 
         if (wlen < 0) {
             Logger::instance()->info("Write to %s failed: %s\n", write_name.c_str(), strerror(errno));
+            break;
+        }
+        else if (wlen != len) {
+            // The stream is out of sync after a partial write, start over.
+            Logger::instance()->info("Partial write to %s, wrote %d of %d bytes\n", write_name.c_str(), wlen, len);
             break;
         }
         else if (should_exit) {
@@ -175,20 +199,30 @@ void AAWProxy::handleClient(int server_sock) {
     }
 
     Logger::instance()->info("Opening usb accessory\n");
-    if ((m_usb_fd = open("/dev/usb_accessory", O_RDWR)) < 0) {
+    if ((m_usb_fd = open("/dev/usb_accessory", O_RDWR | O_CLOEXEC)) < 0) {
         Logger::instance()->info("error opening /dev/usb_accessory: %s\n", strerror(errno));
         return;
     }
 
-    // Set timeout on the TCP socket
+    // Set timeouts on the TCP socket, so a phone that went away does not block forwarding forever
     struct timeval tv = {
         .tv_sec = 10,
         .tv_usec = 0,
     };
 
     if (setsockopt(m_tcp_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv))) {
-        Logger::instance()->info("setsockopt failed: %s\n", strerror(errno));
+        Logger::instance()->info("setsockopt SO_RCVTIMEO failed: %s\n", strerror(errno));
         return;
+    }
+
+    if (setsockopt(m_tcp_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv))) {
+        Logger::instance()->info("setsockopt SO_SNDTIMEO failed: %s\n", strerror(errno));
+    }
+
+    // Send small messages (touch events, audio) right away instead of waiting to batch them
+    int tcp_no_delay = 1;
+    if (setsockopt(m_tcp_fd, IPPROTO_TCP, TCP_NODELAY, &tcp_no_delay, sizeof(tcp_no_delay))) {
+        Logger::instance()->info("setsockopt TCP_NODELAY failed: %s\n", strerror(errno));
     }
 
     // Setup signal handler
@@ -225,7 +259,7 @@ void AAWProxy::handleClient(int server_sock) {
 std::optional<std::thread> AAWProxy::startServer(int32_t port) {
     Logger::instance()->info("Starting tcp server\n");
     int server_sock;
-    if ((server_sock = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+    if ((server_sock = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0)) < 0) {
         Logger::instance()->info("creating socket failed: %s\n", strerror(errno));
         return std::nullopt;
     }

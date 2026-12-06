@@ -1,5 +1,7 @@
 #pragma once
 
+#include <future>
+#include <mutex>
 #include <optional>
 #include <thread>
 
@@ -33,6 +35,7 @@ private:
 
     DBus::ManagedObjects getBluezObjects();
 
+    std::string findAdapterPath();
     void initAdapter();
     void setPower(bool on);
     void setPairable(bool pairable);
@@ -42,8 +45,9 @@ private:
     void startAdvertising();
     void stopAdvertising();
 
-    void retryConnectLoop();
+    void retryConnectLoop(std::future<void> connectWithRetryFuture);
 
+    std::mutex m_connectWithRetryMutex;
     std::shared_ptr<std::promise<void>> connectWithRetryPromise;
 
     std::shared_ptr<DBus::Dispatcher> m_dispatcher;

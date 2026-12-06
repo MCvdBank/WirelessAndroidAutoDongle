@@ -3,6 +3,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <arpa/inet.h>
+#include <string.h>
+#include <vector>
 
 #include "common.h"
 #include "bluetoothHandler.h"
@@ -34,6 +36,16 @@ public:
         int fd_flags = fcntl(m_fd, F_GETFL);
         fcntl(m_fd, F_SETFL, fd_flags & ~O_NONBLOCK);
 
+        // Don't let a phone that stops responding block the D-Bus dispatcher forever.
+        // The last messages arrive after the phone has joined the Wi-Fi, so allow for that.
+        struct timeval tv = {
+            .tv_sec = 30,
+            .tv_usec = 0,
+        };
+        if (setsockopt(m_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) || setsockopt(m_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv))) {
+            Logger::instance()->info("Setting timeout on bluetooth socket failed: %s\n", strerror(errno));
+        }
+
         WifiInfo wifiInfo = Config::instance()->getWifiInfo();
 
         Logger::instance()->info("Sending WifiStartRequest (ip: %s, port: %d)\n", wifiInfo.ipAddress.c_str(), wifiInfo.port);
@@ -46,7 +58,7 @@ public:
         MessageId messageId = ReadMessage();
 
         if (messageId != MessageId::WifiInfoRequest) {
-            Logger::instance()->info("Expected WifiInfoRequest, got %s (%d). Abort.\n", MessageName(messageId), messageId);
+            Logger::instance()->info("Expected WifiInfoRequest, got %s (%d). Abort.\n", MessageName(messageId).c_str(), messageId);
             return;
         }
 
@@ -96,58 +108,81 @@ private:
         }
     }
 
+    // read() and write() on the RFCOMM socket can transfer less than requested, loop until done.
+    ssize_t readFully(void* data, size_t nbyte) {
+        unsigned char* buffer = static_cast<unsigned char*>(data);
+        size_t remaining_bytes = nbyte;
+        while (remaining_bytes > 0) {
+            ssize_t len = read(m_fd, buffer, remaining_bytes);
+            if (len <= 0) {
+                return len;
+            }
+            buffer += len;
+            remaining_bytes -= len;
+        }
+        return nbyte;
+    }
+
+    ssize_t writeFully(const unsigned char* buffer, size_t nbyte) {
+        size_t remaining_bytes = nbyte;
+        while (remaining_bytes > 0) {
+            ssize_t len = write(m_fd, buffer, remaining_bytes);
+            if (len <= 0) {
+                return len;
+            }
+            buffer += len;
+            remaining_bytes -= len;
+        }
+        return nbyte;
+    }
+
     void SendMessage(MessageId messageId, google::protobuf::MessageLite* message) {
         uint16_t messageSize = (uint16_t)message->ByteSizeLong();
         uint16_t length = messageSize + 4;
 
-        unsigned char* buffer = new unsigned char[length];
+        std::vector<unsigned char> buffer(length);
 
         uint16_t networkShort = 0;
         networkShort = htons(messageSize);
-        memcpy(buffer, &networkShort, sizeof(networkShort));
+        memcpy(buffer.data(), &networkShort, sizeof(networkShort));
 
         networkShort = htons(static_cast<uint16_t>(messageId));
-        memcpy(buffer + 2, &networkShort, sizeof(networkShort));
+        memcpy(buffer.data() + 2, &networkShort, sizeof(networkShort));
 
-        message->SerializeToArray(buffer + 4, messageSize);
+        message->SerializeToArray(buffer.data() + 4, messageSize);
 
-        ssize_t wrote = write(m_fd, buffer, length);
-        if (wrote < 0) {
-            Logger::instance()->info("Error sending %s, messageId: %d\n", MessageName(messageId).c_str(), messageId);
+        ssize_t wrote = writeFully(buffer.data(), length);
+        if (wrote != length) {
+            Logger::instance()->info("Error sending %s, messageId: %d, errno: %s\n", MessageName(messageId).c_str(), messageId, strerror(errno));
         }
         else {
             Logger::instance()->info("Sent %s, messageId: %d, wrote %d bytes\n", MessageName(messageId).c_str(), messageId, wrote);
         }
-
-        delete[] buffer;
     }
 
     MessageId ReadMessage() {
         uint16_t networkShort = 0;
-        ssize_t readBytes;
 
-        readBytes = read(m_fd, &networkShort, 2);
-        if (readBytes != 2) {
-            // Could not read 2 bytes. Do something.
-            Logger::instance()->info("Error reading length, read bytes: %d, errno: %s\n", readBytes, strerror(errno));
+        if (readFully(&networkShort, 2) != 2) {
+            Logger::instance()->info("Error reading length, errno: %s\n", strerror(errno));
             return MessageId::Invalid;
         }
         uint16_t length = ntohs(networkShort);
 
-        readBytes = read(m_fd, &networkShort, 2);
-        if (readBytes != 2) {
-            // Could not read 2 bytes. Do something.
-            Logger::instance()->info("Error reading message id, read bytes: %d, errno: %s\n", readBytes, strerror(errno));
+        if (readFully(&networkShort, 2) != 2) {
+            Logger::instance()->info("Error reading message id, errno: %s\n", strerror(errno));
             return MessageId::Invalid;
         }
         MessageId messageId = static_cast<MessageId>(ntohs(networkShort));
 
         Logger::instance()->info("Read %s. length: %d, messageId: %d\n", MessageName(messageId).c_str(), length, messageId);
-        
-        unsigned char* buffer = new unsigned char[length];
-        readBytes = read(m_fd, buffer, length);
 
-        delete[] buffer;
+        // The payload is not used, but has to be consumed to stay in sync with the next message.
+        std::vector<unsigned char> buffer(length);
+        if (readFully(buffer.data(), length) != length) {
+            Logger::instance()->info("Error reading %s payload, errno: %s\n", MessageName(messageId).c_str(), strerror(errno));
+            return MessageId::Invalid;
+        }
 
         return messageId;
     }
