@@ -5,7 +5,18 @@ if [ -z "$AAWG_CONF_SOURCED" ]; then
     source /etc/aawgd.conf
 fi
 
-if [ -z "$AAWG_ENABLE_SSH" ]; then
-    echo "AAWG_ENABLE_SSH is not set. Skipping SSH setup."
+if [ "$AAWG_ENABLE_SSH" != "1" ]; then
+    echo "AAWG_ENABLE_SSH is not set to 1. Skipping SSH setup."
     exit
 fi
+
+if [ -z "$AAWG_SSH_AUTHORIZED_KEY" ]; then
+    echo "AAWG_SSH_AUTHORIZED_KEY is not set. Skipping SSH setup."
+    exit
+fi
+
+# Only allow logging in with the configured key, never with a password
+mkdir -p -m 700 /run/dropbear-auth
+(umask 077 && echo "$AAWG_SSH_AUTHORIZED_KEY" > /run/dropbear-auth/authorized_keys)
+
+DROPBEAR_ARGS="-s -D /run/dropbear-auth"

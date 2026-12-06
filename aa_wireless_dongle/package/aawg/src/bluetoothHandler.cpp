@@ -110,7 +110,30 @@ void BluetoothHandler::setPairable(bool pairable) {
 
     m_adapter->discoverable->set_value(pairable);
     m_adapter->pairable->set_value(pairable);
-    Logger::instance()->info("Bluetooth adapter is now discoverable and pairable\n");
+    Logger::instance()->info("Bluetooth adapter is now %s\n", pairable ? "discoverable and pairable" : "not discoverable or pairable");
+}
+
+static bool hasBond(const DBus::Properties& properties) {
+    // "Paired" is not enough, it is also set for temporary pairings without bonding. Those are possible even when the adapter is not pairable.
+    auto it = properties.find("Bonded");
+    return it != properties.end() && it->second.type() == DBus::DataType::BOOLEAN && it->second.to_bool();
+}
+
+bool BluetoothHandler::isDeviceBonded(const std::string& devicePath) {
+    try {
+        for (auto const& [path, interfaces]: getBluezObjects()) {
+            if (path != devicePath) {
+                continue;
+            }
+
+            auto it = interfaces.find(INTERFACE_BLUEZ_DEVICE);
+            return it != interfaces.end() && hasBond(it->second);
+        }
+    } catch (DBus::Error& e) {
+        Logger::instance()->info("Failed to check bond for device at path: %s\n", devicePath.c_str());
+    }
+
+    return false;
 }
 
 void BluetoothHandler::exportProfiles() {
@@ -178,14 +201,15 @@ void BluetoothHandler::connectDevice() {
     std::vector<std::string> device_paths;
     for (auto const& [path, interfaces]: objects) {
         for (auto const& [interface, properties]: interfaces) {
-            if (interface == INTERFACE_BLUEZ_DEVICE) {
+            // Connecting to a device which is not bonded would start pairing with it.
+            if (interface == INTERFACE_BLUEZ_DEVICE && hasBond(properties)) {
                 device_paths.push_back(path);
             }
         }
     }
 
     if (!device_paths.size()) {
-        Logger::instance()->info("Did not find any connected bluetooth device\n");
+        Logger::instance()->info("Did not find any paired bluetooth device\n");
         return;
     }
 
@@ -262,8 +286,15 @@ void BluetoothHandler::powerOn() {
         return;
     }
 
+    const bool pairingMode = Config::instance()->isPairingModeEnabled();
+
+    if (!pairingMode) {
+        // Registering the bluetooth agent makes the adapter pairable, turn it off before the adapter is reachable.
+        m_adapter->pairable->set_value(false);
+    }
+
     setPower(true);
-    setPairable(true);
+    setPairable(pairingMode);
 
     if (Config::instance()->getConnectionStrategy() == ConnectionStrategy::DONGLE_MODE) {
         startAdvertising();

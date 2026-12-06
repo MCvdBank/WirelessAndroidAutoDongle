@@ -31,6 +31,8 @@ public:
     ConnectionStrategy getConnectionStrategy();
 
     std::string getUniqueSuffix();
+
+    bool isPairingModeEnabled();
 private:
     Config() = default;
 
