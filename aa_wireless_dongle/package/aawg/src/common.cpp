@@ -72,12 +72,8 @@ bool Config::isPairingModeEnabled() {
 }
 
 bool Config::isUsbLoadLate() {
-    return getenv("AAWG_USB_LOAD_LATE", 0) == 1;
-}
-
-std::chrono::milliseconds Config::getUsbSwitchDelay() {
-    const int32_t delay = getenv("AAWG_USB_SWITCH_DELAY_MS", 1000);
-    return std::chrono::milliseconds(delay < 0 ? 0 : (delay > 5000 ? 5000 : delay));
+    // On unless set to 0, see AAWG_USB_LOAD_LATE in aawgd.conf
+    return getenv("AAWG_USB_LOAD_LATE", 1) != 0;
 }
 
 ConnectionStrategy Config::getConnectionStrategy() {

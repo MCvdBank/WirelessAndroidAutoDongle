@@ -3,7 +3,6 @@
 #include <string>
 #include <cstdint>
 #include <optional>
-#include <chrono>
 
 #include "wifiMessages.h"
 
@@ -33,7 +32,6 @@ public:
     std::string getUniqueSuffix();
 
     bool isPairingModeEnabled();
-    std::chrono::milliseconds getUsbSwitchDelay();
     bool isUsbLoadLate();
 private:
     Config() = default;

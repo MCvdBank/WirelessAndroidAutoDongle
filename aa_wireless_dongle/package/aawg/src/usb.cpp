@@ -30,7 +30,7 @@ UsbManager::UsbManager() {
     disableGadget();
 
     if (Config::instance()->isUsbLoadLate()) {
-        // The USB controller driver is loaded just before the first gadget is enabled, see loadUdc
+        // The USB controller driver is loaded right before the first gadget is enabled, see loadUdc
         Logger::instance()->info("USB Manager: USB controller driver is loaded when first needed\n");
         return;
     }
@@ -66,8 +66,10 @@ void UsbManager::logUdc() {
 }
 
 void UsbManager::loadUdc() {
-    // Loading the driver resets the USB controller. Some head units see that as a device that doesn't
-    // respond, so with AAWG_USB_LOAD_LATE=1 this only happens once USB is actually needed.
+    // Loading the driver resets the USB controller, which looks to the head unit like a device that is
+    // plugged in but doesn't respond. Some head units show a USB access error for that, and stop
+    // responding to USB after a few, until they are restarted. So unless AAWG_USB_LOAD_LATE=0, this
+    // only happens right before the first gadget is enabled, when the head unit's first try succeeds.
     Logger::instance()->info("USB Manager: Loading USB controller driver\n");
     if (std::system("/sbin/modprobe dwc2") != 0) {
         Logger::instance()->info("USB Manager: Failed to load the USB controller driver\n");
@@ -117,15 +119,6 @@ void UsbManager::disableGadget(std::string gadgetName) {
 }
 
 void UsbManager::switchToAccessoryGadget() {
-    // Like a phone, stay connected for a moment before switching. Disconnecting straight away can make
-    // the head unit report a USB access error, and too many of those make some head units stop
-    // responding to USB until they are restarted.
-    const auto switchDelay = Config::instance()->getUsbSwitchDelay();
-    if (switchDelay.count() > 0) {
-        Logger::instance()->info("USB Manager: Waiting %lld ms before switching to accessory gadget\n", static_cast<long long>(switchDelay.count()));
-        std::this_thread::sleep_for(switchDelay);
-    }
-
     disableGadget(defaultGadgetName);
     std::this_thread::sleep_for(std::chrono::milliseconds(100)); // 0.1 second, keep the gadget disabled for a short time to let the host recognize the change
     enableGadget(accessoryGadgetName);

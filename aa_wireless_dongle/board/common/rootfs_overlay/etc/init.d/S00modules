@@ -9,8 +9,8 @@ case "$1" in
 		modprobe -a brcmfmac hci_uart # Wireless drivers
 		modprobe libcomposite # USB gadget framework
 		# The USB controller driver resets the controller when it loads, which some head units see as a
-		# device that does not respond. With AAWG_USB_LOAD_LATE=1, aawgd loads it once USB is needed.
-		if [ "$AAWG_USB_LOAD_LATE" != "1" ]; then
+		# device that does not respond. aawgd loads it once USB is needed, unless AAWG_USB_LOAD_LATE=0.
+		if [ "$AAWG_USB_LOAD_LATE" = "0" ]; then
 			modprobe dwc2
 		fi
 		;;

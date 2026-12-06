@@ -16,18 +16,8 @@ PIDFILE="/var/run/$DAEMON.pid"
 
 RETVAL=0
 
-if [ -z "$AAWG_CONF_SOURCED" ]; then
-	source /etc/aawgd.conf
-fi
-
-# What the head unit sees before it starts Android Auto, see AAWG_DEFAULT_GADGET in aawgd.conf
-case "$AAWG_DEFAULT_GADGET" in
-	serial) DEFAULT_GADGET_TYPE=serial ;;
-	*) DEFAULT_GADGET_TYPE=mtp ;;
-esac
-
 start() {
-	printf "Setting up usb_gadgets ($DEFAULT_GADGET_TYPE): "
+	printf "Setting up usb_gadgets: "
 	mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 
 	# Setup accessory config
@@ -52,37 +42,20 @@ start() {
 	if [ ! -d "$DEFAULT_GADGET_NAME" ]; then
 		mkdir "$DEFAULT_GADGET_NAME"
 		cd "$DEFAULT_GADGET_NAME"
-		if [ "$DEFAULT_GADGET_TYPE" = "serial" ]; then
-			# A plain serial device that media players ignore, with the IDs the original project used
-			# before it switched to MTP
-			echo "0x1D6B" > idVendor
-			echo "0x0105" > idProduct
-		else
-			echo "0x18D1" > idVendor
-			echo "0x4EE1" > idProduct
-		fi
+		echo "0x18D1" > idVendor
+		echo "0x4EE1" > idProduct
 		mkdir strings/0x409
 		echo "$SERIAL_NUMBER" > strings/0x409/serialnumber
 		echo "$MANUFACTURER" > strings/0x409/manufacturer
 		echo "$PRODUCT" > strings/0x409/product
+		mkdir functions/ffs.mtp
 		mkdir configs/c.1
 		echo 500 > configs/c.1/MaxPower
-		if [ "$DEFAULT_GADGET_TYPE" = "serial" ]; then
-			modprobe usb_f_serial
-			mkdir functions/gser.usb0
-			ln -s functions/gser.usb0 configs/c.1
-		else
-			mkdir functions/ffs.mtp
-			ln -s functions/ffs.mtp configs/c.1
-		fi
+		ln -s functions/ffs.mtp configs/c.1
 	fi
 
 	# Setting up usb_gadget:
 	echo "OK"
-
-	if [ "$DEFAULT_GADGET_TYPE" = "serial" ]; then
-		return
-	fi
 
 	printf "Starting $DAEMON: "
 	if [ ! -d "$FUNCTIONFS_PATH" ]; then
@@ -110,10 +83,6 @@ stop() {
 
 	# Disable usb_gadget:
 	echo "OK"
-
-	if [ "$DEFAULT_GADGET_TYPE" = "serial" ]; then
-		return
-	fi
 
 	printf "Stopping $DAEMON: "
 	start-stop-daemon -K -q -s 9 -p "$PIDFILE"
